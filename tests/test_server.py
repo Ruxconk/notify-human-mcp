@@ -228,7 +228,7 @@ def test_template_mode_send_takes_named_fields(tmp_path):
     tool = run(s.list_tools())[0]
     props = tool_schema(tool)["properties"]
     assert "message" not in props
-    assert {"status", "title", "body", "ticket"} <= set(props)
+    assert {"status", "title", "body", "ticket", "agent"} <= set(props)
     assert tool_schema(tool)["required"] == ["status", "title", "body"]
 
 
@@ -274,6 +274,35 @@ def test_template_mode_posts_rendered_message(tmp_path):
     assert "ticket: P-1" in text
     assert text.endswith("- a")
     assert "sent" in result_text(res)
+
+
+def test_template_mode_agent_field_reaches_payload(tmp_path):
+    import json as _json
+
+    from notify_human_mcp import template
+
+    p = tmp_path / "t.json"
+    p.write_text(
+        _json.dumps(
+            {
+                "header": "{time} | {repo} — {title} {status_emoji}",
+                "lines": ["agent: {agent} | model: {model}"],
+                "statuses": {"done": "✅"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    t = template.load_template(p)
+    s = server.build_server(template=t, webhook_url="http://127.0.0.1:9/hook")
+    with _ok() as m:
+        run(
+            s.call_tool(
+                "send",
+                {"status": "done", "title": "T", "body": "b", "agent": "scout"},
+            )
+        )
+    _, payload = m.call_args[0]
+    assert "agent: scout" in payload["content"]
 
 
 def test_template_mode_respects_max_chars(tmp_path):

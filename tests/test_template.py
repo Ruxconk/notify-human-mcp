@@ -168,3 +168,21 @@ def test_guidance_appended_to_llm_text(tmp_path):
     )
     text = template.build_llm_text(t)
     assert "Address him as Rux." in text
+
+
+def test_agent_placeholder_renders(tmp_path):
+    t = template.load_template(
+        write_template(tmp_path, dict(GOOD, lines=["agent: {agent} | model: {model}"]))
+    )
+    msg = template.render_message(
+        t, status="done", title="T", body="b", now=NOW, agent="scout", model="m"
+    )
+    assert "agent: scout | model: m" in msg
+
+
+def test_agent_falls_back_to_unknown(tmp_path):
+    t = template.load_template(
+        write_template(tmp_path, dict(GOOD, lines=["agent: {agent}"]))
+    )
+    msg = template.render_message(t, status="done", title="T", body="b", now=NOW)
+    assert "agent: unknown" in msg

@@ -78,14 +78,15 @@ them and tries to comply — flexible, zero setup, best-effort.
 
 **Template mode**: point `NOTIFY_HUMAN_INSTRUCTIONS_FILE` at a `.json` file and the
 format is enforced by construction. `send` then takes named fields — `status`,
-`title`, `body`, optional `ticket`, `model`, `repo` — and the server assembles the
+`title`, `body`, optional `ticket`, `agent`, `model`, `repo` — and the server
+assembles the
 message from the template, so the shape cannot drift. An unknown status or a
 missing field is rejected with the reason, nothing posted. Structure:
 
 ```json
 {
   "header": "{time} | {repo} — {title} {status_emoji}",
-  "lines": ["{ticket}", "model: {model} | Machine: {machine}"],
+  "lines": ["{ticket}", "agent: {agent} | model: {model} | Machine: {machine}"],
   "statuses": {"done": "✅", "blocked": "🛑", "question": "❓"},
   "max_chars": 1000,
   "embed": true,
@@ -94,9 +95,10 @@ missing field is rejected with the reason, nothing posted. Structure:
 ```
 
 Only `header` and `statuses` are required. Placeholders for `header`/`lines`:
-`time`, `repo`, `title`, `status_emoji`, `ticket_line`, `ticket`, `model`,
-`machine`. `ticket_line` renders `ticket: X`; `ticket` renders the raw value
-verbatim (e.g. `ENG-142 — rotate deploy keys`). A line that renders empty (no
+`time`, `repo`, `title`, `status_emoji`, `ticket_line`, `ticket`, `agent`,
+`model`, `machine`. `ticket_line` renders `ticket: X`; `ticket` renders the raw
+value verbatim (e.g. `ENG-142 — rotate deploy keys`); `agent` names the agent
+sending the ping. A line that renders empty (no
 ticket, say) is dropped. `max_chars` is a hard ceiling on the rendered message.
 `embed: true` posts a rich card instead of a plain message, which lifts the
 Discord limit from 2000 to 4096 characters. `guidance` is free text appended to

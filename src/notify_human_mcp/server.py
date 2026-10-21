@@ -65,8 +65,9 @@ TEMPLATE_SEND_DESCRIPTION = (
     "pass the named fields and the server assembles it from a fixed template. "
     "`status` must be one of the statuses named in the instructions; `title` "
     "is one short headline line; `body` is short bullets, no raw logs; "
-    "`ticket` is the tracker id if the work has one. Over-long messages are "
-    "rejected with the limit named — shorten and retry; nothing is posted."
+    "`ticket` is the tracker id if the work has one; `agent` is which agent "
+    "you are, if you know it. Over-long messages are rejected with the limit "
+    "named — shorten and retry; nothing is posted."
 )
 
 
@@ -148,6 +149,7 @@ def _register_template_send(server, url, tmpl):
         ticket: str = "",
         model: str = "",
         repo: str = "",
+        agent: str = "",
     ) -> str:
         """Assemble a notification from the template and post it."""
         if not url:
@@ -164,6 +166,7 @@ def _register_template_send(server, url, tmpl):
                 ticket=ticket or None,
                 model=model or None,
                 repo=repo or None,
+                agent=agent or None,
             )
         except template_mod.TemplateError as e:
             raise ToolError(f"{e} Nothing was posted. (statuses: {status_values})")

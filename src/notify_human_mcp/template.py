@@ -16,7 +16,8 @@ A template is a JSON object:
     }
 
 `header` and each entry of `lines` may use the placeholders: time, repo, title,
-status_emoji, ticket_line, model, machine. A line whose only placeholder is
+status_emoji, ticket_line, ticket, agent, model, machine. A line whose only
+placeholder is
 `ticket_line` is dropped when no ticket is given. `statuses` maps the status
 the LLM picks to its emoji; `max_chars` is a hard ceiling on the rendered
 message (0/absent = no template-level ceiling, Discord limits still apply).
@@ -39,6 +40,7 @@ PLACEHOLDERS = frozenset(
         "status_emoji",
         "ticket_line",
         "ticket",
+        "agent",
         "model",
         "machine",
     }
@@ -136,6 +138,7 @@ def render_message(
     body,
     ticket=None,
     model=None,
+    agent=None,
     now=None,
     repo=None,
     machine=None,
@@ -165,6 +168,7 @@ def render_message(
         "ticket": ticket.strip() if ticket and ticket.strip() else "",
         "ticket_line": f"ticket: {ticket.strip()}" if ticket and ticket.strip() else "",
         "model": model or os.environ.get("NOTIFY_HUMAN_MODEL") or "unknown",
+        "agent": agent or os.environ.get("NOTIFY_HUMAN_AGENT") or "unknown",
         "machine": machine
         or os.environ.get("NOTIFY_HUMAN_MACHINE")
         or socket.gethostname(),
@@ -205,6 +209,8 @@ def build_llm_text(tmpl):
         "- `title`: one short line, the headline.",
         "- `body`: what matters, short bullets, no raw logs.",
         "- `ticket`: tracker id if the work has one (optional).",
+        "- `agent`: which agent you are — your name/identity; pass it when "
+        "you know it.",
     ]
     if tmpl.get("guidance"):
         lines.append("")
