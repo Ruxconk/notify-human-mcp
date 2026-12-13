@@ -1,4 +1,4 @@
-"""Template mode: a JSON file that fixes the message shape.
+"""Template mode: a JSON template (file or URL) that fixes the message shape.
 
 Prose instructions are advisory — the LLM tries to follow them. A template is
 enforced by construction: the LLM calls `send` with named fields (status,
@@ -70,26 +70,36 @@ def _names_in(field):
 
 def load_template(path):
     """Load and validate a template file. Raises TemplateError with a reason."""
-    import json
-
     try:
         with open(path, encoding="utf-8") as f:
             raw = f.read()
     except OSError as e:
         raise TemplateError(f"cannot read template {path}: {e}") from e
+    return parse_template(raw, path)
+
+
+def parse_template(raw, origin):
+    """Validate template JSON text. Raises TemplateError with a reason.
+
+    `origin` names where the text came from — a file path or a URL — so every
+    error tells the operator which source to fix. `load_template` is this over a
+    file; the hosted-URL path calls it with the body it fetched.
+    """
+    import json
+
     try:
         data = json.loads(raw)
     except ValueError as e:
-        raise TemplateError(f"template {path} is not valid JSON: {e}") from e
+        raise TemplateError(f"template {origin} is not valid JSON: {e}") from e
 
     if not isinstance(data, dict):
-        raise TemplateError(f"template {path} must be a JSON object")
+        raise TemplateError(f"template {origin} must be a JSON object")
     header = data.get("header")
     if not isinstance(header, str) or not header:
-        raise TemplateError(f"template {path} needs a non-empty string 'header'")
+        raise TemplateError(f"template {origin} needs a non-empty string 'header'")
     lines = data.get("lines", [])
     if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
-        raise TemplateError(f"template {path} 'lines' must be a list of strings")
+        raise TemplateError(f"template {origin} 'lines' must be a list of strings")
     statuses = data.get("statuses")
     if (
         not isinstance(statuses, dict)
@@ -99,24 +109,24 @@ def load_template(path):
         )
     ):
         raise TemplateError(
-            f"template {path} needs 'statuses' as a non-empty object "
+            f"template {origin} needs 'statuses' as a non-empty object "
             "mapping status name -> emoji"
         )
     max_chars = data.get("max_chars", 0)
     if not isinstance(max_chars, int) or max_chars < 0:
-        raise TemplateError(f"template {path} 'max_chars' must be a non-negative int")
+        raise TemplateError(f"template {origin} 'max_chars' must be a non-negative int")
     embed = data.get("embed", False)
     if not isinstance(embed, bool):
-        raise TemplateError(f"template {path} 'embed' must be true or false")
+        raise TemplateError(f"template {origin} 'embed' must be true or false")
     guidance = data.get("guidance")
     if guidance is not None and not isinstance(guidance, str):
-        raise TemplateError(f"template {path} 'guidance' must be a string")
+        raise TemplateError(f"template {origin} 'guidance' must be a string")
 
     for field in [header, *lines]:
         unknown = _names_in(field) - PLACEHOLDERS
         if unknown:
             raise TemplateError(
-                f"template {path} uses unknown placeholder(s) "
+                f"template {origin} uses unknown placeholder(s) "
                 f"{sorted(unknown)} in {field!r}; allowed: {sorted(PLACEHOLDERS)}"
             )
 

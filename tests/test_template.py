@@ -186,3 +186,22 @@ def test_agent_falls_back_to_unknown(tmp_path):
     )
     msg = template.render_message(t, status="done", title="T", body="b", now=NOW)
     assert "agent: unknown" in msg
+
+
+# --- validating a template that came from somewhere other than a file -------
+
+
+def test_parse_template_matches_load_template(tmp_path):
+    # One validator, two sources: the URL path must judge a body by the file's
+    # rules, not a looser copy of them.
+    from_file = template.load_template(write_template(tmp_path))
+    assert template.parse_template(json.dumps(GOOD), "https://host/t.json") == (
+        from_file
+    )
+
+
+def test_parse_template_error_names_its_origin():
+    with pytest.raises(template.TemplateError) as ei:
+        template.parse_template("{oops", "https://host/team.json")
+    assert "https://host/team.json" in str(ei.value)
+    assert "not valid JSON" in str(ei.value)
