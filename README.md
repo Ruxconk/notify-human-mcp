@@ -25,11 +25,26 @@ If no webhook URL is configured, `send` fails with a clear error and posts nothi
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/). The package is not on PyPI yet, so
-install from the repository:
+The package is on PyPI. With [uv](https://docs.astral.sh/uv/) nothing needs
+installing — `uvx` fetches and runs it:
+
+```bash
+uvx notify-human-mcp
+```
+
+Or install it like any other package, then run the console script:
+
+```bash
+pip install notify-human-mcp
+notify-human-mcp
+```
+
+Alternatives, when you want the repo's current `main` or a local checkout rather
+than the released version:
 
 ```bash
 uvx --from git+https://github.com/Ruxconk/notify-human-mcp.git notify-human-mcp
+uvx --from /path/to/notify-human-mcp notify-human-mcp
 ```
 
 ## Per-machine setup
@@ -39,11 +54,7 @@ Add one block to your MCP client's config (Claude Desktop, Codex CLI, etc.):
 ```json
 "notify-human": {
   "command": "uvx",
-  "args": [
-    "--from",
-    "git+https://github.com/Ruxconk/notify-human-mcp.git",
-    "notify-human-mcp"
-  ],
+  "args": ["notify-human-mcp"],
   "env": {
     "NOTIFY_HUMAN_WEBHOOK_URL": "https://discord.com/api/webhooks/…",
     "NOTIFY_HUMAN_INSTRUCTIONS_FILE": "/path/to/your-instructions.md"
@@ -51,17 +62,18 @@ Add one block to your MCP client's config (Claude Desktop, Codex CLI, etc.):
 }
 ```
 
-For a local checkout, replace the git URL with the directory path:
-`"--from", "/path/to/notify-human-mcp"`.
+If you would rather run a checkout than the PyPI release, put `--from` before the
+command: `"args": ["--from", "/path/to/notify-human-mcp", "notify-human-mcp"]`.
 
 | Env var | Required | Meaning |
 |---|---|---|
 | `NOTIFY_HUMAN_WEBHOOK_URL` | yes | Your Discord webhook URL. Each machine/user gets its own. |
 | `NOTIFY_HUMAN_INSTRUCTIONS_FILE` | no | Instructions file: `.md`/`.txt` = prose, `.json` = template (see below). |
-| `NOTIFY_HUMAN_INSTRUCTIONS_URL` | no | Hosted instructions URL (prose only; fetched at startup). |
+| `NOTIFY_HUMAN_INSTRUCTIONS_URL` | no | Hosted instructions, fetched at startup: prose, or a JSON template when the URL path ends in `.json` or the server sends a JSON `Content-Type` (see below). |
 
 Instructions are resolved in order: **file → URL → built-in default**. A missing file
-or failed fetch falls through silently — the server always starts.
+or failed fetch falls through silently — the server always starts. Either of the two
+sources can supply either mode; the file wins when both are set.
 
 **Restart the MCP client after changing anything.** A stdio server is one long-lived
 process: it reads its code, its env and the instructions file at launch and never
@@ -76,11 +88,11 @@ after you edited the file, this is why.
 **Prose mode** (default): a `.md`/`.txt` file of plain-language rules. The LLM reads
 them and tries to comply — flexible, zero setup, best-effort.
 
-**Template mode**: point `NOTIFY_HUMAN_INSTRUCTIONS_FILE` at a `.json` file and the
-format is enforced by construction. `send` then takes named fields — `status`,
-`title`, `body`, optional `ticket`, `agent`, `model`, `repo` — and the server
-assembles the
-message from the template, so the shape cannot drift. An unknown status or a
+**Template mode**: point `NOTIFY_HUMAN_INSTRUCTIONS_FILE` at a `.json` file (or the
+URL at a hosted one, see *One hosted file for many machines*) and the format is
+enforced by construction. `send` then takes named fields — `status`, `title`,
+`body`, optional `ticket`, `agent`, `model`, `repo` — and the server assembles
+the message from the template, so the shape cannot drift. An unknown status or a
 missing field is rejected with the reason, nothing posted. Structure:
 
 ```json
@@ -124,8 +136,25 @@ summary, then what you need from the human (if anything). Keep it under 1000
 characters. No raw logs.
 ```
 
-Point several machines at the same file contents (or the same hosted URL) to get one
-format everywhere; give a machine its own file to diverge.
+Point several machines at the same file contents to get one format everywhere; give a
+machine its own file to diverge.
+
+### One hosted file for many machines
+
+`NOTIFY_HUMAN_INSTRUCTIONS_URL` is fetched at startup and picks the mode the same way
+a file does:
+
+| The response | Is read as |
+|---|---|
+| URL path ends in `.json`, **or** `Content-Type` contains `json` | JSON template — validated by exactly the rules a `.json` file gets |
+| anything else | prose |
+
+One hosted `template.json` then fixes the message shape on every machine pointed at
+it: edit it once, and each machine picks the change up on its next client restart.
+Nothing is half-applied — a template that fails validation is skipped, the reason is
+logged on stderr (`WARNING ignored template <url>: …`) and the built-in default
+instructions are used instead. A `.json` **file** still beats a hosted URL, so a
+machine can override the shared template with its own.
 
 **Trust note:** a hosted instructions URL is a control point — whoever can edit that
 URL controls what every connected LLM is told. Keep it private and writeable only by
@@ -135,13 +164,13 @@ you.
 
 ```bash
 uv sync                          # env + dev deps
-uv run pytest -q                 # 85 tests, HTTP mocked or loopback-only, zero real sockets
+uv run pytest -q                 # 111 tests, HTTP mocked or loopback-only, zero real sockets
 uvx ruff check src tests         # lint
 uvx ruff format --check src tests
 uv build                         # sdist + wheel into dist/
 ```
 
-## Publishing (prepared — not yet run)
+## Publishing
 
 First, create a PyPI account and (recommended) an API token scoped to the project.
 Then:
