@@ -164,10 +164,10 @@ def test_empty_ticket_drops_raw_ticket_line(tmp_path):
 
 def test_guidance_appended_to_llm_text(tmp_path):
     t = template.load_template(
-        write_template(tmp_path, dict(GOOD, guidance="Address him as Rux."))
+        write_template(tmp_path, dict(GOOD, guidance="Call the human 'captain'."))
     )
     text = template.build_llm_text(t)
-    assert "Address him as Rux." in text
+    assert "Call the human 'captain'." in text  # not text the generator would emit
 
 
 def test_agent_placeholder_renders(tmp_path):
