@@ -19,7 +19,7 @@ One tool is exposed:
 
 | Tool | Args | Behaviour |
 |---|---|---|
-| `send` | prose mode: `message: str` (required), `embed: bool = False` · template mode: `status`, `title`, `body` (required), `ticket`, `model` | Posts to your Discord webhook. Prose: `embed=False` → markdown text, `embed=True` → rich embed card; over the limit (2000 plain / 4096 embed) is **rejected with the limit named**, not truncated. Template: the server assembles the text, so shape errors are rejected with the reason. Returns a short status string. |
+| `send` | prose mode: `message: str` (required), `embed: bool = False` · template mode: `status`, `title`, `body` (required), `ticket`, `agent`, `model`, `repo` | Posts to your Discord webhook. Prose: `embed=False` → markdown text, `embed=True` → rich embed card; over the limit (2000 plain / 4096 embed) is **rejected with the limit named**, not truncated. Template: the server assembles the text, so shape errors are rejected with the reason. Returns a short status string. |
 
 If no webhook URL is configured, `send` fails with a clear error and posts nothing.
 
@@ -92,8 +92,7 @@ them and tries to comply — flexible, zero setup, best-effort.
 URL at a hosted one, see *One hosted file for many machines*) and the format is
 enforced by construction. `send` then takes named fields — `status`, `title`,
 `body`, optional `ticket`, `agent`, `model`, `repo` — and the server assembles
-the message from the template, so the shape cannot drift. An unknown status or a
-missing field is rejected with the reason, nothing posted. Structure:
+the message from the template, so the shape cannot drift. The file:
 
 ```json
 {
@@ -102,25 +101,47 @@ missing field is rejected with the reason, nothing posted. Structure:
   "statuses": {"done": "✅", "blocked": "🛑", "question": "❓"},
   "max_chars": 1000,
   "embed": true,
-  "guidance": "Address him as Rux. Short bullets, one fact each; no raw logs."
+  "guidance": "Short bullets, one fact each; no raw logs. End with one clear ask."
 }
 ```
 
-Only `header` and `statuses` are required. Placeholders for `header`/`lines`:
-`time`, `repo`, `title`, `status_emoji`, `ticket_line`, `ticket`, `agent`,
-`model`, `machine`. `ticket_line` renders `ticket: X`; `ticket` renders the raw
-value verbatim (e.g. `ENG-142 — rotate deploy keys`); `agent` names the agent
-sending the ping. A line that renders empty (no
-ticket, say) is dropped. `max_chars` is a hard ceiling on the rendered message.
-`embed: true` posts a rich card instead of a plain message, which lifts the
-Discord limit from 2000 to 4096 characters. `guidance` is free text appended to
-the instructions the LLM receives — the place for tone, persona and "when to
-ping" rules that a fixed structure cannot express. Working examples:
-[examples/](examples) (`template-minimal.json`, `template-full.json`,
-`template-team.json`) — copy one and edit the values. Startup logs the mode and
-source on stderr; if a prose file and a same-stem `.json` both exist, **JSON
-wins**, and a broken JSON file is reported loudly rather than silently
-downgrading to prose.
+**Only two keys are required: `header` and `statuses`. Everything else is optional.**
+
+| Key | Required | Default | What it does |
+|---|---|---|---|
+| `header` | **yes** | — | First line of every message; non-empty string, placeholders allowed. |
+| `statuses` | **yes** | — | The **only** values the LLM may pass as `status`, each mapped to its emoji. The names are yours — `done`, `stuck`, `ask`, anything. Nothing is preset. |
+| `lines` | no | `[]` | Extra lines under the header. A line that renders empty (no ticket, say) is dropped. |
+| `max_chars` | no | `0` | Hard ceiling on the rendered message — over it the send is rejected and nothing is posted. `0` means no template ceiling; Discord's own 2000/4096 limit still applies. |
+| `embed` | no | `false` | Rich card instead of a plain message, which lifts the Discord limit from 2000 to 4096 characters. |
+| `guidance` | no | none | Free text appended to the instructions the LLM receives — the place for tone, persona and "when to ping" rules a fixed structure cannot express. |
+
+The placeholders are a **menu, not a checklist**: use any subset in `header` and
+`lines`, or none at all (`"header": "Ping"` is a valid template). Anything outside
+this list is a load error that names what went wrong and what is allowed.
+
+| Placeholder | Becomes | Who fills it |
+|---|---|---|
+| `{time}` | `14:05` | the server's clock |
+| `{repo}` | `notify-human-mcp` | the LLM, else `$NOTIFY_HUMAN_REPO`, else the current folder |
+| `{title}` | the headline | the LLM — required, non-empty |
+| `{status_emoji}` | `✅` | looked up as `statuses[status]` |
+| `{ticket}` | `ENG-142 — rotate deploy keys`, verbatim | the LLM, optional |
+| `{ticket_line}` | `ticket: ENG-142`, empty when there is no ticket | the LLM, optional |
+| `{agent}` | which agent is sending the ping | the LLM, else `$NOTIFY_HUMAN_AGENT`, else `unknown` |
+| `{model}` | model name | the LLM, else `$NOTIFY_HUMAN_MODEL`, else `unknown` |
+| `{machine}` | the host's name | `$NOTIFY_HUMAN_MACHINE`, else the machine's hostname |
+
+`send` itself needs `status`, `title` and `body`; `ticket`, `agent`, `model` and
+`repo` are optional. An unknown status or an empty title/body comes back as an error
+naming the reason, nothing posted.
+
+Working examples: [examples/](examples) (`template-minimal.json`,
+`template-full.json`, and `template-team.json`, which renames the statuses to
+`finished`/`stuck`/`ask` to show the names are free) — copy one and edit the values.
+Startup logs the mode and source on stderr; if a prose file and a same-stem `.json`
+both exist, **JSON wins**, and a broken JSON file is reported loudly rather than
+silently downgrading to prose.
 
 ### Writing the instructions file
 
